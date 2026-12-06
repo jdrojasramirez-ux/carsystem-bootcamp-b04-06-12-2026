@@ -1,0 +1,14 @@
+referencia,nombre,marca_vehiculo,modelo_vehiculo,anio_desde,anio_hasta,stock,precio_particular,precio_taller
+FR-101,Pastillas de freno delanteras,Mazda,Mazda 3 / Mazda 2 / CX-30,2014,2022,12,128000,115200
+FR-102,Disco de freno ventilado,Renault,Logan / Sandero / Duster,2012,2020,9,198000,178200
+MO-201,Filtro de aceite,Chevrolet / Renault,Spark / Sail / Aveo / 1.4-1.6,2010,2022,18,42000,37800
+MO-202,Kit de distribución,Chevrolet,Sail / Aveo,2008,2019,8,420000,378000
+SU-301,Amortiguador delantero,Renault,Sandero / Logan,2012,2019,11,286000,257400
+SU-302,Rótula de dirección,Chevrolet,Spark GT / Beat,2011,2021,10,98000,88200
+EL-401,Batería 12V 60Ah,Universal,Varios modelos,2010,2025,7,385000,346500
+EL-402,Alternador,Chevrolet,Sail 1.4,2013,2019,5,690000,621000
+RE-501,Radiador,Chevrolet,Spark GT / Beat,2011,2020,6,475000,427500
+RE-502,Termostato,Renault,K4M 1.6 16V,2010,2022,12,76000,68400
+FI-601,Filtro de aire,Renault,Logan / Sandero / Duster 1.6,2012,2021,15,59000,53100
+FI-602,Filtro de combustible,Chevrolet,Sail / Aveo,2010,2020,14,67000,60300
+INV-01,Bujía Iridium (SKU Demo MVP),Universal,Varios modelos,2012,2025,0,35000,31500

@@ -58,3 +58,56 @@ git push -u origin main
 ## 6. Siguientes pasos (para el próximo hilo)
 - [ ] Crear un `.gitignore` en la raíz de `carysistem` para excluir archivos sensibles o locales (`.env`, `.vscode/`, y `docs/hilos/` si se prefiere no versionar bitácoras).
 - [ ] Ejecutar `git add .`, `git commit` y `git push` si se decide subir esta bitácora al repositorio en GitHub.
+
+flowchart LR
+    subgraph ARR["1. Arranque y Configuracion"]
+        BAT["iniciar.bat (Crea .venv e instala deps)"]
+        CSV["csv/inventario.csv (12 SKUs + INV-01)"]
+        ENV[".env (GEMINI_API_KEY, MAKE_WEBHOOK_URL, STAFF_PASSWORD)"]
+    end
+
+    subgraph WEB["2. Frontend (index.html)"]
+        CAT["Pestana Catalogo (Busqueda y filtros)"]
+        SOL["Pestana Solicitar Cotizacion (Checkbox Ley 1581)"]
+        STF["Pestana Bandeja Staff (Login, estados, stock y KPIs)"]
+    end
+
+    subgraph API["3. Backend (app.py - FastAPI)"]
+        SEC["8 Controles de Seguridad (Pydantic 422, HMAC, Rate Limit, XSS/Headers)"]
+        PUB["GET /api/catalogo y POST /api/solicitudes"]
+        ADM["POST /api/staff/login, /api/staff/solicitudes, /api/staff/inventario"]
+        REP["GET /api/kpis y GET /reporte (JSON o CSV)"]
+        SEC --- PUB
+        SEC --- ADM
+    end
+
+    subgraph DATA["4. Persistencia Local"]
+        DB[("carsystem.db (SQLite: repuestos y solicitudes)")]
+    end
+
+    subgraph EXT["5. Integraciones y Salidas"]
+        GEM["Gemini API (Fallback deterministico local si no hay clave)"]
+        MAKE["Make Webhook (Log local si no hay URL)"]
+        PBI["Power BI Desktop (Conectado a GET /reporte)"]
+        GH["GitHub (carsystem-bootcamp-b04-06-12-2026 sin .env ni .db)"]
+    end
+
+    BAT -->|"Carga idempotente"| DB
+    BAT -->|"Levanta uvicorn app:app"| API
+    CSV -->|"Semilla inicial"| BAT
+    ENV -->|"Variables locales"| API
+
+    CAT -->|"GET /api/catalogo"| PUB
+    SOL -->|"POST /api/solicitudes + Ley 1581"| PUB
+    STF -->|"Cookie HttpOnly + CRUD"| ADM
+    STF -->|"Metricas en vivo"| REP
+
+    PUB -->|"SQL parametrizado"| DB
+    ADM -->|"SQL parametrizado"| DB
+    REP -->|"Consulta SQLite"| DB
+
+    PUB -->|"Pre-cotizacion IA"| GEM
+    PUB -->|"Notificacion no bloqueante"| MAKE
+    REP -->|"Dataset tabular"| PBI
+    API -.->|"Codigo y docs/negocio.md"| GH
+    
