@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Carsystem — MVP Local de Autopartes</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #dbe2ea;
+      --primary: #0f4c81;
+      --primary-hover: #0a365c;
+      --accent: #e67e22;
+      --ok-bg: #dcfce7;
+      --ok-text: #166534;
+      --warn-bg: #fef3c7;
+      --warn-text: #92400e;
+      --err-bg: #fee2e2;
+      --err-text: #991b1b;
+      --radius: 10px;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    header {
+      background: var(--primary);
+      color: #ffffff;
+      padding: 1rem 1.5rem;
+      box-shadow: var(--shadow);
+    }
+    .header-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.4rem;
+      letter-spacing: 0.3px;
+    }
+    .brand p {
+      margin: 0.15rem 0 0;
+      font-size: 0.85rem;
+      opacity: 0.9;
+    }
+    .header-links {
+      display: flex;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+    }
+    .header-links a {
+      color: #ffffff;
+      text-decoration: none;
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 0.45rem 0.8rem;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+    }
+    .header-links a:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    main {
+      max-width: 1180px;
+      margin: 1.25rem auto 2.5rem;
+      padding: 0 1rem;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      margin-bottom: 1.25rem;
+    }
+    .tab-btn {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 0.65rem 1.15rem;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary);
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.2rem;
+      box-shadow: var(--shadow);
+      margin-bottom: 1.25rem;
+    }
+    .card h2, .card h3 {
+      margin-top: 0;
+      margin-bottom: 0.75rem;
+    }
+
+    .filters, .grid-2, .grid-3, .kpi-grid {
+      display: grid;
+      gap: 0.85rem;
+    }
+    .filters { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); align-items: end; }
+    .grid-2 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+    .kpi-grid { grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); margin-bottom: 1rem; }
+
+    label {
+      display: block;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 0.25rem;
+    }
+    input, select, textarea {
+      width: 100%;
+      padding: 0.55rem 0.7rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.93rem;
+      background: #ffffff;
+      color: var(--text);
+    }
+    textarea { min-height: 76px; resize: vertical; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      padding: 0.6rem 1rem;
+      border-radius: 7px;
+      border: none;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--primary);
+      color: #ffffff;
+    }
+    .btn:hover { background: var(--primary-hover); }
+    .btn-secondary {
+      background: #e2e8f0;
+      color: var(--text);
+    }
+    .btn-secondary:hover { background: #cbd5e1; }
+    .btn-sm { padding: 0.35rem 0.65rem; font-size: 0.82rem; }
+
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 0.6rem 0.65rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    th {
+      background: var(--surface-alt);
+      color: var(--muted);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 0.18rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .badge-ok { background: var(--ok-bg); color: var(--ok-text); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn-text); }
+    .badge-err { background: var(--err-bg); color: var(--err-text); }
+
+    .kpi-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.9rem;
+    }
+    .kpi-label { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
+    .kpi-value { font-size: 1.45rem; font-weight: 800; margin: 0.2rem 0; color: var(--primary); }
+    .kpi-meta { font-size: 0.78rem; color: var(--muted); }
+
+    .checkbox-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.6rem;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.85rem;
+      margin: 0.85rem 0;
+    }
+    .checkbox-row input[type="checkbox"] {
+      width: auto;
+      margin-top: 0.2rem;
+    }
+    .checkbox-row label {
+      margin: 0;
+      color: var(--text);
+      font-weight: 500;
+      font-size: 0.88rem;
+    }
+
+    .alert {
+      padding: 0.85rem 1rem;
+      border-radius: 8px;
+      margin-top: 0.85rem;
+      font-size: 0.9rem;
+      display: none;
+    }
+    .alert.show { display: block; }
+    .alert-ok { background: var(--ok-bg); color: var(--ok-text); border: 1px solid #86efac; }
+    .alert-err { background: var(--err-bg); color: var(--err-text); border: 1px solid #fca5a5; }
+
+    .hidden { display: none !important; }
+    .inline-edit { display: flex; gap: 0.35rem; align-items: center; }
+    .inline-edit input { width: 78px; padding: 0.3rem 0.45rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <h1>Carsystem — Gestión de Autopartes</h1>
+        <p>MVP Local ($0 USD) · Catálogo en vivo, Pre-cotización IA, Ley 1581 y Power BI</p>
+      </div>
+      <div class="header-links">
+        <a href="/reporte?format=csv" download>Descargar CSV Power BI</a>
+        <a href="/reporte" target="_blank" rel="noopener">Ver JSON /reporte</a>
+        <a href="/docs" target="_blank" rel="noopener">API /docs</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <nav class="tabs" aria-label="Secciones principales">
+      <button type="button" class="tab-btn active" data-tab="catalogo">Catálogo</button>
+      <button type="button" class="tab-btn" data-tab="cotizar">Solicitar cotización</button>
+      <button type="button" class="tab-btn" data-tab="staff">Bandeja Staff</button>
+    </nav>
+
+    <!-- TAB 1: CATÁLOGO -->
+    <section id="panel-catalogo" class="panel active">
+      <div class="card">
+        <h2>Catálogo de Repuestos</h2>
+        <form id="catalogo-filter-form" class="filters">
+          <div>
+            <label for="filtro-q">Buscar por nombre, referencia o modelo</label>
+            <input id="filtro-q" type="text" placeholder="Ej. FR-101, pastillas, Logan..." />
+          </div>
+          <div>
+            <label for="filtro-marca">Marca de vehículo</label>
+            <input id="filtro-marca" type="text" placeholder="Ej. Mazda, Renault, Chevrolet..." />
+          </div>
+          <div>
+            <label for="filtro-disp">Disponibilidad</label>
+            <select id="filtro-disp">
+              <option value="">Todos</option>
+              <option value="true">Solo con stock</option>
+              <option value="false">Sin stock (agotados)</option>
+            </select>
+          </div>
+          <div>
+            <button type="submit" class="btn">Filtrar catálogo</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Referencia</th>
+                <th>Repuesto</th>
+                <th>Vehículo</th>
+                <th>Años</th>
+                <th>Stock</th>
+                <th>Precio Particular</th>
+                <th>Precio Taller</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody id="catalogo-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: SOLICITAR COTIZACIÓN -->
+    <section id="panel-cotizar" class="panel">
+      <div class="card">
+        <h2>Solicitar cotización</h2>
+        <form id="solicitud-form">
+          <div class="grid-3">
+            <div>
+              <label for="sol-nombre">Nombre completo *</label>
+              <input id="sol-nombre" required minlength="2" maxlength="120" />
+            </div>
+            <div>
+              <label for="sol-telefono">Teléfono / WhatsApp *</label>
+              <input id="sol-telefono" required minlength="5" maxlength="40" />
+            </div>
+            <div>
+              <label for="sol-email">Correo electrónico *</label>
+              <input id="sol-email" type="email" required maxlength="160" />
+            </div>
+          </div>
+
+          <div class="grid-3" style="margin-top: 0.85rem;">
+            <div>
+              <label for="sol-tipo">Tipo de cliente *</label>
+              <select id="sol-tipo">
+                <option value="particular">Particular</option>
+                <option value="taller">Taller / Aliado</option>
+              </select>
+            </div>
+            <div>
+              <label for="sol-ref">Referencia (opcional)</label>
+              <input id="sol-ref" maxlength="40" placeholder="Ej. FR-101" />
+            </div>
+            <div>
+              <label for="sol-repuesto">Repuesto solicitado *</label>
+              <input id="sol-repuesto" required minlength="2" maxlength="160" />
+            </div>
+          </div>
+
+          <div class="grid-3" style="margin-top: 0.85rem;">
+            <div>
+              <label for="sol-marca">Marca del vehículo *</label>
+              <input id="sol-marca" required minlength="2" maxlength="80" />
+            </div>
+            <div>
+              <label for="sol-modelo">Modelo *</label>
+              <input id="sol-modelo" required minlength="1" maxlength="80" />
+            </div>
+            <div>
+              <label for="sol-anio">Año del vehículo *</label>
+              <input id="sol-anio" type="number" min="1950" max="2035" value="2020" required />
+            </div>
+          </div>
+
+          <div class="grid-2" style="margin-top: 0.85rem;">
+            <div>
+              <label for="sol-cantidad">Cantidad *</label>
+              <input id="sol-cantidad" type="number" min="1" max="1000" value="1" required />
+            </div>
+            <div>
+              <label for="sol-notas">Notas adicionales</label>
+              <textarea id="sol-notas" maxlength="1000" placeholder="Ciudad de entrega, urgencia, observaciones..."></textarea>
+            </div>
+          </div>
+
+          <div class="checkbox-row">
+            <input id="sol-ley1581" type="checkbox" required />
+            <label for="sol-ley1581">
+              Autorizo expresamente el tratamiento de mis datos personales para gestionar esta cotización conforme a la <strong>Ley 1581 de 2012</strong> (Colombia). Sin esta autorización la solicitud no puede ser procesada.
+            </label>
+          </div>
+
+          <button type="submit" class="btn">Enviar solicitud y generar pre-cotización</button>
+          <div id="sol-feedback" class="alert" role="status" aria-live="polite"></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 3: BANDEJA STAFF -->
+    <section id="panel-staff" class="panel">
+      <div class="card">
+        <h2>KPIs en vivo (Línea base vs. Meta)</h2>
+        <div id="kpi-grid" class="kpi-grid"></div>
+      </div>
+
+      <div id="staff-login-card" class="card">
+        <h2>Ingreso Bandeja Staff</h2>
+        <form id="staff-login-form" class="grid-2" style="max-width: 520px; align-items: end;">
+          <div>
+            <label for="staff-password">Contraseña de Staff</label>
+            <input id="staff-password" type="password" required autocomplete="current-password" />
+          </div>
+          <div>
+            <button type="submit" class="btn">Iniciar sesión</button>
+          </div>
+        </form>
+        <div id="staff-login-feedback" class="alert" role="alert"></div>
+      </div>
+
+      <div id="staff-workspace" class="hidden">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+            <h2 style="margin:0;">Bandeja de Solicitudes</h2>
+            <div style="display:flex; gap:0.5rem;">
+              <button type="button" id="btn-refresh-staff" class="btn btn-secondary btn-sm">Actualizar</button>
+              <button type="button" id="btn-staff-logout" class="btn btn-secondary btn-sm">Cerrar sesión</button>
+            </div>
+          </div>
+          <div class="table-wrap" style="margin-top:0.85rem;">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Cliente</th>
+                  <th>Vehículo / Repuesto</th>
+                  <th>Cant.</th>
+                  <th>Ley 1581</th>
+                  <th>Make</th>
+                  <th>Pre-cotización IA</th>
+                  <th>Estado</th>
+                </tr>
+              </thead>
+              <tbody id="staff-solicitudes-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Gestión de Inventario</h2>
+          <form id="staff-add-inv-form" class="grid-3" style="margin-bottom: 1rem;">
+            <div><label for="inv-ref">Referencia *</label><input id="inv-ref" required placeholder="EJ-901" /></div>
+            <div><label for="inv-nombre">Nombre *</label><input id="inv-nombre" required /></div>
+            <div><label for="inv-marca">Marca *</label><input id="inv-marca" required /></div>
+            <div><label for="inv-modelo">Modelo *</label><input id="inv-modelo" required /></div>
+            <div><label for="inv-desde">Año desde *</label><input id="inv-desde" type="number" value="2015" required /></div>
+            <div><label for="inv-hasta">Año hasta *</label><input id="inv-hasta" type="number" value="2024" required /></div>
+            <div><label for="inv-stock">Stock *</label><input id="inv-stock" type="number" min="0" value="5" required /></div>
+            <div><label for="inv-pp">Precio Particular *</label><input id="inv-pp" type="number" min="0" value="100000" required /></div>
+            <div><label for="inv-pt">Precio Taller *</label><input id="inv-pt" type="number" min="0" value="90000" required /></div>
+            <div style="grid-column: 1 / -1;">
+              <button type="submit" class="btn">Agregar repuesto</button>
+            </div>
+          </form>
+          <div id="staff-inv-feedback" class="alert" role="status"></div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Referencia</th>
+                  <th>Repuesto</th>
+                  <th>Stock actual</th>
+                  <th>Precio Particular</th>
+                  <th>Precio Taller</th>
+                  <th>Actualizar stock</th>
+                </tr>
+              </thead>
+              <tbody id="staff-inv-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      function formatCOP(val) {
+        const num = Number(val || 0);
+        return "$" + Math.round(num).toLocaleString("es-CO") + " COP";
+      }
+
+      function el(tag, text, className) {
+        const node = document.createElement(tag);
+        if (text !== undefined && text !== null) {
+          node.textContent = String(text);
+        }
+        if (className) {
+          node.className = className;
+        }
+        return node;
+      }
+
+      function showAlert(box, message, isError) {
+        box.textContent = message;
+        box.className = "alert show " + (isError ? "alert-err" : "alert-ok");
+      }
+
+      function switchTab(tabName) {
+        document.querySelectorAll(".tab-btn").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.tab === tabName);
+        });
+        document.querySelectorAll(".panel").forEach((panel) => {
+          panel.classList.toggle("active", panel.id === "panel-" + tabName);
+        });
+        if (tabName === "staff") {
+          loadKpis();
+          checkStaffSession();
+        }
+      }
+
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      });
+
+      async function loadCatalogo() {
+        const params = new URLSearchParams();
+        const q = document.getElementById("filtro-q").value.trim();
+        const marca = document.getElementById("filtro-marca").value.trim();
+        const disp = document.getElementById("filtro-disp").value;
+        if (q) params.set("q", q);
+        if (marca) params.set("marca", marca);
+        if (disp) params.set("disponible", disp);
+
+        const res = await fetch("/api/catalogo?" + params.toString());
+        const data = await res.json();
+        const tbody = document.getElementById("catalogo-tbody");
+        tbody.replaceChildren();
+
+        if (!data.items || data.items.length === 0) {
+          const tr = document.createElement("tr");
+          const td = el("td", "No se encontraron repuestos con esos filtros.");
+          td.colSpan = 8;
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          return;
+        }
+
+        data.items.forEach((item) => {
+          const tr = document.createElement("tr");
+          tr.appendChild(el("td", item.referencia));
+          tr.appendChild(el("td", item.nombre));
+          tr.appendChild(el("td", item.marca_vehiculo + " — " + item.modelo_vehiculo));
+          tr.appendChild(el("td", item.anio_desde + " - " + item.anio_hasta));
+
+          const stockTd = document.createElement("td");
+          let badgeClass = "badge badge-ok";
+          let badgeText = item.stock + " disp.";
+          if (item.stock === 0) {
+            badgeClass = "badge badge-err";
+            badgeText = "Sin stock";
+          } else if (item.stock <= 5) {
+            badgeClass = "badge badge-warn";
+            badgeText = item.stock + " bajo";
+          }
+          stockTd.appendChild(el("span", badgeText, badgeClass));
+          tr.appendChild(stockTd);
+
+          tr.appendChild(el("td", formatCOP(item.precio_particular)));
+          tr.appendChild(el("td", formatCOP(item.precio_taller)));
+
+          const actionTd = document.createElement("td");
+          const quoteBtn = el("button", "Cotizar", "btn btn-sm");
+          quoteBtn.type = "button";
+          quoteBtn.addEventListener("click", () => {
+            document.getElementById("sol-ref").value = item.referencia;
+            document.getElementById("sol-repuesto").value = item.nombre;
+            document.getElementById("sol-marca").value = item.marca_vehiculo;
+            document.getElementById("sol-modelo").value = item.modelo_vehiculo;
+            switchTab("cotizar");
+          });
+          actionTd.appendChild(quoteBtn);
+          tr.appendChild(actionTd);
+
+          tbody.appendChild(tr);
+        });
+      }
+
+      document.getElementById("catalogo-filter-form").addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        loadCatalogo();
+      });
+
+      document.getElementById("solicitud-form").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const feedback = document.getElementById("sol-feedback");
+        const payload = {
+          nombre: document.getElementById("sol-nombre").value,
+          telefono: document.getElementById("sol-telefono").value,
+          email: document.getElementById("sol-email").value,
+          tipo_cliente: document.getElementById("sol-tipo").value,
+          referencia_repuesto: document.getElementById("sol-ref").value || null,
+          repuesto_solicitado: document.getElementById("sol-repuesto").value,
+          marca_vehiculo: document.getElementById("sol-marca").value,
+          modelo_vehiculo: document.getElementById("sol-modelo").value,
+          anio_vehiculo: Number(document.getElementById("sol-anio").value),
+          cantidad: Number(document.getElementById("sol-cantidad").value),
+          notas: document.getElementById("sol-notas").value,
+          ley_1581_aceptada: document.getElementById("sol-ley1581").checked,
+        };
+
+        try {
+          const res = await fetch("/api/solicitudes", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showAlert(feedback, data.detail || "No se pudo registrar la solicitud.", true);
+            return;
+          }
+          showAlert(
+            feedback,
+            "Solicitud #" + data.id + " registrada (Make: " + data.make_estado + "). Pre-cotización: " + data.respuesta_ia,
+            false
+          );
+          ev.target.reset();
+        } catch (_err) {
+          showAlert(feedback, "Error de conexión con el servidor local.", true);
+        }
+      });
+
+      async function loadKpis() {
+        const res = await fetch("/api/kpis");
+        if (!res.ok) return;
+        const k = await res.json();
+        const grid = document.getElementById("kpi-grid");
+        grid.replaceChildren();
+
+        const cards = [
+          { label: "Total solicitudes", value: k.total_solicitudes, meta: "Pendientes: " + k.pendientes + " · Confirmadas: " + k.confirmadas },
+          { label: "Conversión (%)", value: k.tasa_conversion_pct + "%", meta: "Base: " + k.linea_base.tasa_conversion_pct + "% → Meta: " + k.metas.tasa_conversion_pct + "%" },
+          { label: "Cumplimiento Ley 1581", value: k.cumplimiento_ley_1581_pct + "%", meta: "Base: " + k.linea_base.cumplimiento_ley_1581_pct + "% → Meta: " + k.metas.cumplimiento_ley_1581_pct + "%" },
+          { label: "SKUs sin stock", value: k.skus_sin_stock, meta: "Stock bajo: " + k.skus_stock_bajo + " · Meta sin stock: " + k.metas.skus_sin_stock_max },
+          { label: "Valor inventario", value: formatCOP(k.valor_inventario_cop), meta: "Total SKUs: " + k.total_skus },
+        ];
+
+        cards.forEach((c) => {
+          const box = el("div", "", "kpi-card");
+          box.appendChild(el("div", c.label, "kpi-label"));
+          box.appendChild(el("div", c.value, "kpi-value"));
+          box.appendChild(el("div", c.meta, "kpi-meta"));
+          grid.appendChild(box);
+        });
+      }
+
+      async function checkStaffSession() {
+        const res = await fetch("/api/staff/solicitudes");
+        const loginCard = document.getElementById("staff-login-card");
+        const workspace = document.getElementById("staff-workspace");
+        if (res.status === 401) {
+          loginCard.classList.remove("hidden");
+          workspace.classList.add("hidden");
+          return;
+        }
+        if (res.ok) {
+          loginCard.classList.add("hidden");
+          workspace.classList.remove("hidden");
+          const data = await res.json();
+          renderStaffSolicitudes(data.items || []);
+          loadStaffInventory();
+        }
+      }
+
+      function renderStaffSolicitudes(items) {
+        const tbody = document.getElementById("staff-solicitudes-tbody");
+        tbody.replaceChildren();
+
+        if (items.length === 0) {
+          const tr = document.createElement("tr");
+          const td = el("td", "Aún no hay solicitudes registradas.");
+          td.colSpan = 8;
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          return;
+        }
+
+        items.forEach((s) => {
+          const tr = document.createElement("tr");
+          tr.appendChild(el("td", "#" + s.id));
+          tr.appendChild(el("td", s.nombre + " (" + s.tipo_cliente + ") · " + s.telefono));
+          tr.appendChild(
+            el(
+              "td",
+              (s.referencia_repuesto ? "[" + s.referencia_repuesto + "] " : "") +
+                s.repuesto_solicitado +
+                " — " +
+                s.marca_vehiculo +
+                " " +
+                s.modelo_vehiculo +
+                " " +
+                s.anio_vehiculo
+            )
+          );
+          tr.appendChild(el("td", s.cantidad));
+          tr.appendChild(el("td", s.ley_1581_fecha));
+          tr.appendChild(el("td", s.make_estado));
+          tr.appendChild(el("td", s.respuesta_ia));
+
+          const estadoTd = document.createElement("td");
+          const select = document.createElement("select");
+          ["pendiente", "contactado", "confirmada", "cancelada"].forEach((st) => {
+            const opt = el("option", st);
+            opt.value = st;
+            if (s.estado === st) opt.selected = true;
+            select.appendChild(opt);
+          });
+          select.addEventListener("change", async () => {
+            await fetch("/api/staff/solicitudes/" + s.id, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ estado: select.value }),
+            });
+            loadKpis();
+          });
+          estadoTd.appendChild(select);
+          tr.appendChild(estadoTd);
+          tbody.appendChild(tr);
+        });
+      }
+
+      async function loadStaffInventory() {
+        const res = await fetch("/api/catalogo");
+        const data = await res.json();
+        const tbody = document.getElementById("staff-inv-tbody");
+        tbody.replaceChildren();
+
+        (data.items || []).forEach((item) => {
+          const tr = document.createElement("tr");
+          tr.appendChild(el("td", item.referencia));
+          tr.appendChild(el("td", item.nombre));
+          tr.appendChild(el("td", item.stock));
+          tr.appendChild(el("td", formatCOP(item.precio_particular)));
+          tr.appendChild(el("td", formatCOP(item.precio_taller)));
+
+          const editTd = document.createElement("td");
+          const wrap = el("div", "", "inline-edit");
+          const input = document.createElement("input");
+          input.type = "number";
+          input.min = "0";
+          input.value = String(item.stock);
+          const saveBtn = el("button", "Guardar", "btn btn-sm");
+          saveBtn.type = "button";
+          saveBtn.addEventListener("click", async () => {
+            const fb = document.getElementById("staff-inv-feedback");
+            const patchRes = await fetch("/api/staff/inventario/" + item.id, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ stock: Number(input.value) }),
+            });
+            if (patchRes.ok) {
+              showAlert(fb, "Stock actualizado para " + item.referencia + ".", false);
+              loadStaffInventory();
+              loadCatalogo();
+              loadKpis();
+            } else {
+              const err = await patchRes.json();
+              showAlert(fb, err.detail || "Error al actualizar stock.", true);
+            }
+          });
+          wrap.appendChild(input);
+          wrap.appendChild(saveBtn);
+          editTd.appendChild(wrap);
+          tr.appendChild(editTd);
+          tbody.appendChild(tr);
+        });
+      }
+
+      document.getElementById("staff-login-form").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const fb = document.getElementById("staff-login-feedback");
+        const password = document.getElementById("staff-password").value;
+        const res = await fetch("/api/staff/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password }),
+        });
+        if (!res.ok) {
+          const err = await res.json();
+          showAlert(fb, err.detail || "Contraseña incorrecta.", true);
+          return;
+        }
+        fb.className = "alert";
+        document.getElementById("staff-password").value = "";
+        checkStaffSession();
+      });
+
+      document.getElementById("btn-staff-logout").addEventListener("click", async () => {
+        await fetch("/api/staff/logout", { method: "POST" });
+        checkStaffSession();
+      });
+
+      document.getElementById("btn-refresh-staff").addEventListener("click", () => {
+        loadKpis();
+        checkStaffSession();
+      });
+
+      document.getElementById("staff-add-inv-form").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const fb = document.getElementById("staff-inv-feedback");
+        const payload = {
+          referencia: document.getElementById("inv-ref").value,
+          nombre: document.getElementById("inv-nombre").value,
+          marca_vehiculo: document.getElementById("inv-marca").value,
+          modelo_vehiculo: document.getElementById("inv-modelo").value,
+          anio_desde: Number(document.getElementById("inv-desde").value),
+          anio_hasta: Number(document.getElementById("inv-hasta").value),
+          stock: Number(document.getElementById("inv-stock").value),
+          precio_particular: Number(document.getElementById("inv-pp").value),
+          precio_taller: Number(document.getElementById("inv-pt").value),
+        };
+        const res = await fetch("/api/staff/inventario", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showAlert(fb, data.detail || "No se pudo agregar el repuesto.", true);
+          return;
+        }
+        showAlert(fb, "Repuesto " + data.referencia + " agregado al inventario.", false);
+        ev.target.reset();
+        loadStaffInventory();
+        loadCatalogo();
+        loadKpis();
+      });
+
+      loadCatalogo();
+    })();
+  </script>
+</body>
+</html>
