@@ -18,7 +18,7 @@
 | 5 | Cierre con motivo que descuenta existencias | ✅ Listo | `motivo_cierre` guardado en SQLite y descuento automático de `stock` en `repuestos` al confirmar (sin doble descuento). | — |
 | 6 | Tablero Power BI con línea base y metas | ⚠️ En progreso | `/reporte?format=csv` ya expone las 30 columnas de los 9 indicadores. | Refrescar `Carsystem_Dashboard.pbix` y añadir tarjetas/gráficos de los nuevos campos (`tiempo_respuesta_seg`, `es_automatica`, `canal`, `roas_campana`, `version_recordatorio`). |
 | 7 | Seguridad (8 controles), 1 comando y despliegue documentado | ✅ Listo | `iniciar.bat`, hash PBKDF2-SHA256, roles `asesor`/`gerencia` (solo gerencia cambia precios), auditoría (`auditoria`), respaldo/restauración SQLite (`scripts/respaldo_sqlite.py` y `POST /api/staff/backup`) y `docs/despliegue.md`. | — |
-| 8 | Relacionamiento / Frente de negocio y entregables | ⚠️ En progreso | Campañas/ROAS (`WA-CMP01`, `IG-LANZ01`, `WEB-ORG01`), A/B, recuperadas y venta cruzada ya operan en la API y UI. | Completar `docs/negocio.md` (cifras NotebookLM + enlaces Canva), `README.md`, `integrantes.txt` y tabla de aportes/evidencias. |
+| 8 | Relacionamiento / Frente de negocio y entregables | ✅ Casi listo | Campañas/ROAS + escenario `-20 %` (`GET /api/kpis/marketing`), 5 pruebas de precio con margen mínimo y oferta de inauguración, cartera RFM exclusiva `gerencia` (`GET /api/staff/rfm`), 12 PQR (`GET /api/pqr`), 3 ataques IA resistidos, `README.md`, `integrantes.txt`, `docs/negocio.md`, `docs/nota-ia.md`, `docs/aportes.md`. | Solo falta llenar nombres reales en `integrantes.txt` / `docs/aportes.md` y enlaces Canva/NotebookLM en `docs/negocio.md`. |
 
 ---
 

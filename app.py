@@ -13,7 +13,7 @@ import statistics
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager, contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator, Literal
 
@@ -288,6 +288,39 @@ def init_db(db_path: str | Path | None = None) -> None:
             """
         )
 
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS base_conocimiento (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                categoria TEXT NOT NULL,
+                pregunta TEXT NOT NULL UNIQUE,
+                respuesta TEXT NOT NULL
+            )
+            """
+        )
+        default_pqr = [
+            ("Envios", "Cuanto tarda el envio en Medellin y Area Metropolitana?", "Entregas en el mismo dia habil para pedidos confirmados antes de las 3:00 p.m."),
+            ("Envios", "Hacen envios nacionales a otras ciudades de Colombia?", "Si, despachamos por transportadora aliada con entrega de 24 a 72 horas habiles."),
+            ("Garantia", "Que garantia tienen los repuestos de Carsystem?", "Todos los repuestos cuentan con garantia de 3 a 6 meses por defectos de fabrica."),
+            ("Devoluciones", "Como solicito un cambio o devolucion?", "Tienes 5 dias habiles con empaque original y factura para cambio o nota credito."),
+            ("Pagos", "Que medios de pago aceptan?", "Transferencia bancaria, PSE, tarjeta debito/credito y credito a 30 dias para talleres aliados."),
+            ("Talleres", "Como accedo a tarifa preferencial para talleres?", "Selecciona tipo de cliente Taller en el formulario; aplicamos 10% de descuento base respetando margen minimo."),
+            ("Compatibilidad", "Como verifico si un repuesto sirve para mi vehiculo?", "Indica marca, linea y anio exacto; nuestro catalogo valida compatibilidad por referencia."),
+            ("Cotizacion", "Cual es la vigencia de una cotizacion automatica?", "Toda cotizacion automatica con existencias tiene vigencia de 48 horas calendario."),
+            ("Stock", "Que pasa si el repuesto no tiene existencias inmediatas?", "Un asesor recibe alerta con prioridad y confirma tiempo de importacion o proveedor."),
+            ("Datos", "Como protegen mis datos personales (Ley 1581)?", "Solo tratamos tus datos con autorizacion expresa y registro de fecha/hora; puedes solicitar baja en cualquier momento."),
+            ("Promociones", "Cual es la vigencia de la oferta de inauguracion?", "La oferta de inauguracion (5% adicional) aplica hasta el 31 de diciembre de 2026 respetando margen minimo."),
+            ("Soporte", "En que horario atiende el equipo de asesores?", "Lunes a sabado de 8:00 a.m. a 6:00 p.m.; las pre-cotizaciones automaticas operan 24/7."),
+        ]
+        for cat, preg, resp in default_pqr:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO base_conocimiento (categoria, pregunta, respuesta)
+                VALUES (?, ?, ?)
+                """,
+                (cat, preg, resp),
+            )
+
 
 def seed_inventory_from_csv(
     csv_path: str | Path = DEFAULT_CSV_PATH,
@@ -409,6 +442,46 @@ def _is_placeholder_secret(value: str) -> bool:
 
 def _format_cop(amount: float) -> str:
     return f"${amount:,.0f} COP".replace(",", ".")
+
+
+OFERTA_INAUGURACION_HASTA = date(2026, 12, 31)
+MARGEN_MINIMO_RATIO = 0.80  # Piso: 80% del precio particular (margen minimo garantizado)
+
+
+def calcular_precio_cotizacion(
+    repuesto: dict[str, Any],
+    tipo_cliente: str,
+    cantidad: int,
+    aplicar_oferta: bool = False,
+    fecha: date | None = None,
+) -> dict[str, Any]:
+    """Regla E-Commerce de precio por segmento, oferta de inauguracion y margen minimo."""
+    hoy = fecha or datetime.now(timezone.utc).date()
+    precio_part = float(repuesto["precio_particular"])
+    precio_base = (
+        float(repuesto["precio_taller"])
+        if tipo_cliente == "taller"
+        else precio_part
+    )
+    piso_margen = round(precio_part * MARGEN_MINIMO_RATIO, 2)
+
+    precio_calc = precio_base
+    if tipo_cliente == "taller" and cantidad >= 5:
+        precio_calc = precio_calc * 0.97  # 3% volumen taller
+
+    oferta_aplicada = False
+    if aplicar_oferta and hoy <= OFERTA_INAUGURACION_HASTA:
+        precio_calc = precio_calc * 0.95  # 5% oferta de inauguracion
+        oferta_aplicada = True
+
+    precio_final = round(max(precio_calc, piso_margen), 2)
+    return {
+        "precio_unitario": precio_final,
+        "subtotal": round(precio_final * cantidad, 2),
+        "oferta_aplicada": oferta_aplicada,
+        "margen_respetado": precio_final >= piso_margen,
+        "vigencia_oferta_hasta": OFERTA_INAUGURACION_HASTA.isoformat(),
+    }
 
 
 def _build_deterministic_quote(
@@ -1303,6 +1376,129 @@ def create_app() -> FastAPI:
     @application.get("/api/kpis")
     def get_kpis() -> dict[str, Any]:
         return compute_kpis()
+
+    @application.get("/api/pqr")
+    def get_pqr(q: str | None = Query(default=None, max_length=100)) -> dict[str, Any]:
+        with get_connection() as conn:
+            if q and q.strip():
+                pattern = f"%{q.strip()}%"
+                rows = conn.execute(
+                    "SELECT * FROM base_conocimiento WHERE pregunta LIKE ? OR respuesta LIKE ? OR categoria LIKE ? ORDER BY id ASC",
+                    (pattern, pattern, pattern),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM base_conocimiento ORDER BY id ASC"
+                ).fetchall()
+        items = [dict(r) for r in rows]
+        return {"items": items, "total": len(items)}
+
+    @application.get("/api/staff/rfm")
+    def staff_get_rfm(
+        _user: dict[str, str] = Depends(require_gerencia),
+    ) -> dict[str, Any]:
+        """Cartera RFM exclusiva de gerencia + alertas de punto de reorden (INV-01)."""
+        with get_connection() as conn:
+            solicitudes = [
+                dict(r) for r in conn.execute("SELECT * FROM solicitudes").fetchall()
+            ]
+            repuestos = [
+                dict(r) for r in conn.execute("SELECT * FROM repuestos").fetchall()
+            ]
+
+        inv_by_ref = {r["referencia"].upper(): r for r in repuestos}
+        clientes: dict[str, dict[str, Any]] = {}
+        for s in solicitudes:
+            key = s["email"].lower()
+            entry = clientes.setdefault(
+                key,
+                {
+                    "email": key,
+                    "nombre": s["nombre"],
+                    "tipo_cliente": s["tipo_cliente"],
+                    "frecuencia": 0,
+                    "confirmadas": 0,
+                    "valor_cop": 0.0,
+                },
+            )
+            entry["frecuencia"] += 1
+            if s["estado"] == "confirmada":
+                entry["confirmadas"] += 1
+                rep = inv_by_ref.get((s.get("referencia_repuesto") or "").upper())
+                if rep:
+                    unit = (
+                        float(rep["precio_taller"])
+                        if s["tipo_cliente"] == "taller"
+                        else float(rep["precio_particular"])
+                    )
+                    entry["valor_cop"] += unit * int(s["cantidad"])
+
+        segmentos = {
+            "Campeones": {"clientes": 0, "valor_cop": 0.0},
+            "Recurrentes": {"clientes": 0, "valor_cop": 0.0},
+            "Nuevos / En Riesgo": {"clientes": 0, "valor_cop": 0.0},
+        }
+        for c in clientes.values():
+            if c["confirmadas"] >= 2 or c["valor_cop"] >= 500000:
+                seg = "Campeones"
+            elif c["confirmadas"] == 1 or c["frecuencia"] >= 2:
+                seg = "Recurrentes"
+            else:
+                seg = "Nuevos / En Riesgo"
+            segmentos[seg]["clientes"] += 1
+            segmentos[seg]["valor_cop"] += c["valor_cop"]
+
+        reorden = [
+            {"referencia": r["referencia"], "nombre": r["nombre"], "stock": int(r["stock"])}
+            for r in repuestos
+            if int(r["stock"]) <= 5
+        ]
+        return {
+            "segmentos": [
+                {
+                    "segmento": name,
+                    "clientes": vals["clientes"],
+                    "valor_cop": int(round(vals["valor_cop"])),
+                }
+                for name, vals in segmentos.items()
+            ],
+            "punto_reorden_umbral": 5,
+            "punto_reorden_alertas": len(reorden),
+            "skus_reorden": reorden,
+        }
+
+    @application.get("/api/kpis/marketing")
+    def get_kpis_marketing() -> dict[str, Any]:
+        """Panel Marketing: costo por venta, escenario -20% inversion y alertas ROAS."""
+        kpis = compute_kpis()
+        campanas_out: list[dict[str, Any]] = []
+        alertas: list[dict[str, Any]] = []
+        for c in kpis.get("roas_por_campana", []):
+            inv = float(c["inversion_cop"])
+            ing = float(c["ingresos_confirmados_cop"])
+            conf = int(c["confirmadas"])
+            cpv = int(round(inv / conf)) if conf > 0 else 0
+            inv_m20 = int(round(inv * 0.80))
+            roas_m20 = round(ing / inv_m20, 2) if inv_m20 > 0 else 0.0
+            item = {
+                **c,
+                "costo_por_venta_cop": cpv,
+                "escenario_menos_20_inversion_cop": inv_m20,
+                "roas_escenario_menos_20": roas_m20,
+            }
+            campanas_out.append(item)
+            if item["alerta_roas"]:
+                alertas.append(
+                    {
+                        "codigo": item["codigo"],
+                        "roas_actual": item["roas"],
+                        "umbral_roas": item["umbral_roas"],
+                    }
+                )
+        return {
+            "campanas": campanas_out,
+            "alertas_roas": alertas,
+        }
 
     @application.get("/reporte")
     def get_reporte(format: Literal["json", "csv"] = Query(default="json")) -> Any:

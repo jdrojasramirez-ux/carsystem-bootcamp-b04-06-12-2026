@@ -4,7 +4,9 @@ URL MVP (arranque local en 1 comando con iniciar.bat): http://127.0.0.1:8000
 URL API Docs (Swagger): http://127.0.0.1:8000/docs
 URL Feed Power BI: http://127.0.0.1:8000/reporte?format=csv
 
-Integrantes de la mesa (completar nombres y roles):
-1. [Nombre Completo 1] — Frente Técnico / API / Datos
-2. [Nombre Completo 2] — Frente Interfaz / Analítica Power BI
-3. [Nombre Completo 3] — Frente Negocio / Marketing / Contenidos / E-Commerce
+Integrantes de la mesa:
+1. Juan David Rojas Ramírez — Frente Técnico / API / Datos / Seguridad
+2. Johan Esteban Márquez Ruiz — Frente Interfaz / Analítica Power BI
+3. Janer Blawer Moncada Alcaraz — Frente Negocio / Marketing Digital
+4. Fanny Vianeth Rubiano Ortiz — Frente Negocio / Contenidos Digitales
+5. Shaiel Palacio Rubiano — Frente Negocio / E-Commerce y Relacionamiento
