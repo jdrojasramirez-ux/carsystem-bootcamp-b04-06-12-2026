@@ -1,0 +1,10 @@
+Proyecto: Carsystem MVP Local — Bootcamp 2 Carsystem 360 (Nivel Alto)
+Repositorio GitHub: https://github.com/jdrojasramirez-ux/carsystem-bootcamp-b04-06-12-2026
+URL MVP (arranque local en 1 comando con iniciar.bat): http://127.0.0.1:8000
+URL API Docs (Swagger): http://127.0.0.1:8000/docs
+URL Feed Power BI: http://127.0.0.1:8000/reporte?format=csv
+
+Integrantes de la mesa (completar nombres y roles):
+1. [Nombre Completo 1] — Frente Técnico / API / Datos
+2. [Nombre Completo 2] — Frente Interfaz / Analítica Power BI
+3. [Nombre Completo 3] — Frente Negocio / Marketing / Contenidos / E-Commerce

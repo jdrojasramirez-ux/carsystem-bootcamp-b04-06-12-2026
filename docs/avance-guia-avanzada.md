@@ -2,8 +2,8 @@
 
 - **Fecha de registro:** 2026-12-06
 - **Documento de referencia:** `guia-avanzado.pdf`
-- **Bloque actual en la agenda de 6 horas:** Entre **Bloque 2–3** (flujo base + Power BI conectado) y **Bloque 4 (`3:30 a 4:30 · KPI en Power BI, seguridad y cloud`)**.
-- **Siguiente foco acordado:** **Sección 3 — Los 9 Indicadores** (backend, `/api/kpis`, `/reporte?format=csv` y páginas de Power BI).
+- **Bloque actual en la agenda de 6 horas:** **Bloque 4 (`3:30 a 4:30 · KPI en Power BI, seguridad y cloud`)** — los 9 indicadores ya están implementados en backend, frontend y CSV para Power BI.
+- **Siguiente foco acordado:** Refrescar `Carsystem_Dashboard.pbix` con los 9 indicadores y luego cerrar **Seguridad avanzada (roles asesor/gerencia + auditoría + `docs/despliegue.md`)** y **Frente de negocio (`docs/negocio.md`, `README.md`, `integrantes.txt`)**.
 
 ---
 
@@ -12,29 +12,29 @@
 | # | Componente obligatorio | Estado | Qué tenemos hoy | Qué falta según la guía |
 | :---: | :--- | :---: | :--- | :--- |
 | 1 | Catálogo por marca, línea y año (12 referencias + `INV-01`) | ✅ Listo | `csv/inventario.csv`, `GET /api/catalogo`, pestaña Catálogo. | — |
-| 2 | Solicitud (nombre, tipo cliente, **canal**, Ley 1581) | ⚠️ Parcial | Nombre, tipo de cliente y compuerta Ley 1581 (`400` + timestamp). | Agregar campo **`canal`** (`web`, `whatsapp`, `telefono`, `presencial`) y **`codigo_campana`** (`?c=WA-CMP01`). |
-| 3 | Respuesta automática (precio, vigencia, hora y aviso en segundos) | ⚠️ Parcial | Calcula precio real y genera respuesta inmediata en segundos + Make. | Guardar **`vigencia_horas`**, **`respondida_at`**, **`tiempo_respuesta_seg`** y **`es_automatica`** (1 si hubo stock, 0 si no). |
-| 4 | Bandeja del asesor (sin existencias → Gemini da urgencia y borrador) | ⚠️ Parcial | Bandeja Staff con borrador IA/fallback y cambio de estado. | Clasificar **`urgencia`** (`alta`/`media`/`baja`) cuando no hay existencias. |
-| 5 | Cierre con motivo que descuenta existencias | ❌ Pendiente | Cambio de estado a `confirmada` / `cancelada`. | Exigir **`motivo_cierre`** y descontar automáticamente `stock` en `repuestos` al confirmar venta (sin doble descuento). |
-| 6 | Tablero Power BI con línea base y metas | ⚠️ En progreso | `Carsystem_Dashboard.pbix` conectado en vivo a `/reporte?format=csv` con 3 tarjetas, 2 gráficos y tabla Ley 1581. | Incorporar los **9 indicadores completos** de la Sección 3 con línea base real (`4 h`, `45,8 %`, `0 %`) y metas, verificando que la mediana de tiempo cambie al actualizar. |
-| 7 | Seguridad (8 controles), 1 comando y despliegue documentado | ⚠️ En progreso | `iniciar.bat`, `.env` fuera de Git, SQL parametrizado, Pydantic, HMAC Staff, anti-XSS, rate limit, errores seguros. | Agregar roles **`asesor` vs. `gerencia`** (solo gerencia cambia precios), auditoría (`usuario` y `hora` de cada cambio), respaldo/restauración SQLite y `docs/despliegue.md`. |
-| 8 | Relacionamiento / Frente de negocio y entregables | ❌ Pendiente | `docs/negocio.md` base creado. | Integrar campañas/ROAS, versión A/B, recuperadas/venta cruzada, completar `docs/negocio.md`, `README.md`, `integrantes.txt` y tabla de aportes/evidencias. |
+| 2 | Solicitud (nombre, tipo cliente, **canal**, Ley 1581) | ✅ Listo | Nombre, tipo de cliente, `canal`, `codigo_campana` (`?c=WA-CMP01`) y compuerta Ley 1581 (`400` + timestamp). | — |
+| 3 | Respuesta automática (precio, vigencia, hora y aviso en segundos) | ✅ Listo | Calcula precio real, `vigencia_horas` (48 h), `respondida_at`, `tiempo_respuesta_seg`, `es_automatica` y aviso a Make. | — |
+| 4 | Bandeja del asesor (sin existencias → Gemini da urgencia y borrador) | ✅ Listo | Bandeja Staff con clasificación de `urgencia` (`alta`/`media`/`normal`), borrador IA/fallback y edición completa. | — |
+| 5 | Cierre con motivo que descuenta existencias | ✅ Listo | `motivo_cierre` guardado en SQLite y descuento automático de `stock` en `repuestos` al confirmar (sin doble descuento). | — |
+| 6 | Tablero Power BI con línea base y metas | ⚠️ En progreso | `/reporte?format=csv` ya expone las 30 columnas de los 9 indicadores. | Refrescar `Carsystem_Dashboard.pbix` y añadir tarjetas/gráficos de los nuevos campos (`tiempo_respuesta_seg`, `es_automatica`, `canal`, `roas_campana`, `version_recordatorio`). |
+| 7 | Seguridad (8 controles), 1 comando y despliegue documentado | ✅ Listo | `iniciar.bat`, hash PBKDF2-SHA256, roles `asesor`/`gerencia` (solo gerencia cambia precios), auditoría (`auditoria`), respaldo/restauración SQLite (`scripts/respaldo_sqlite.py` y `POST /api/staff/backup`) y `docs/despliegue.md`. | — |
+| 8 | Relacionamiento / Frente de negocio y entregables | ⚠️ En progreso | Campañas/ROAS (`WA-CMP01`, `IG-LANZ01`, `WEB-ORG01`), A/B, recuperadas y venta cruzada ya operan en la API y UI. | Completar `docs/negocio.md` (cifras NotebookLM + enlaces Canva), `README.md`, `integrantes.txt` y tabla de aportes/evidencias. |
 
 ---
 
-## 2. Estado de los 9 Indicadores (Sección 3 — Próximo paso inmediato)
+## 2. Estado de los 9 Indicadores (Sección 3 — Implementados en API, UI y CSV)
 
-| # | Indicador | Línea base (Guía) | Meta | Estado actual | Qué requiere implementar |
+| # | Indicador | Línea base (Guía) | Meta | Estado actual | Dónde está |
 | :---: | :--- | :--- | :--- | :---: | :--- |
-| 1 | **Tiempo de respuesta** (`MEDIAN`) | 4 horas (`240 min`) | Menor (segundos) | ❌ Pendiente | Registrar `tiempo_respuesta_seg` en `solicitudes` y exponerlo en `/api/kpis` y `/reporte?format=csv`. |
-| 2 | **Respuestas automáticas (%)** | `0 %` | Meta de la mesa (ej. `>= 80 %`) | ❌ Pendiente | Guardar `es_automatica` (`1` con stock / `0` sin stock) y calcular `%`. |
-| 3 | **Tasa de cierre (%)** | **`45,8 %`** (COT-01) | Igual o mayor (`>= 45,8 %`) | ⚠️ Ajustar base | Actualizar línea base en `/api/kpis` de `18,0 %` a **`45,8 %`** (y meta `>= 50 %`). |
-| 4 | **Cotizaciones con canal (%)** | Histórico incompleto | `100 %` | ❌ Pendiente | Hacer obligatorio `canal` en formulario y API; calcular `%` con canal informado. |
-| 5 | **Recuperadas tras recordatorio** | Sin registro | Meta E-Commerce | ❌ Pendiente | Campo `recuperada_recordatorio` (`0`/`1`) editable en Bandeja Staff. |
-| 6 | **Venta cruzada** | Sin registro | Meta E-Commerce | ❌ Pendiente | Campo `venta_cruzada` (`0`/`1`) editable en Bandeja Staff. |
-| 7 | **Conversión por segmento** | Histórico | Meta de la mesa | ⚠️ Parcial | Exponer desglose por `tipo_cliente` (`particular` vs. `taller`) en `/api/kpis` y Power BI. |
-| 8 | **ROAS por campaña** | Expediente | Meta Marketing | ❌ Pendiente | Guardar `codigo_campana` (ej. `?c=WA-CMP01`) + tabla `campanas` (inversión y umbral ROAS) para calcular ROAS en `/api/kpis` y `/reporte`. |
-| 9 | **Conversión por versión A/B del recordatorio** | Sin registro | Gana la mejor versión | ❌ Pendiente | Campo `version_recordatorio` (`A` / `B` / `ninguna`) y cálculo de conversión por versión. |
+| 1 | **Tiempo de respuesta** (`MEDIAN`) | 4 horas (`240 min`) | Menor (segundos) | ✅ Listo | `mediana_tiempo_respuesta_seg` en `/api/kpis` y `tiempo_respuesta_seg` en `/reporte?format=csv`. |
+| 2 | **Respuestas automáticas (%)** | `0 %` | `>= 80 %` | ✅ Listo | `respuestas_automaticas_pct` en `/api/kpis` y `es_automatica` en CSV. |
+| 3 | **Tasa de cierre (%)** | **`45,8 %`** (COT-01) | `>= 50 %` | ✅ Listo | `tasa_conversion_pct` con base `45.8` en `/api/kpis` y CSV. |
+| 4 | **Cotizaciones con canal (%)** | Histórico incompleto | `100 %` | ✅ Listo | `cotizaciones_con_canal_pct` en `/api/kpis` y `canal` en CSV. |
+| 5 | **Recuperadas tras recordatorio** | Sin registro | Meta E-Commerce | ✅ Listo | `recuperadas_recordatorio` en `/api/kpis`, UI Staff y CSV. |
+| 6 | **Venta cruzada** | Sin registro | Meta E-Commerce | ✅ Listo | `ventas_cruzadas` en `/api/kpis`, UI Staff y CSV. |
+| 7 | **Conversión por segmento** | Histórico | Meta de la mesa | ✅ Listo | `conversion_por_segmento` (`taller`/`particular`) en `/api/kpis` y `tipo_cliente` en CSV. |
+| 8 | **ROAS por campaña** | Expediente | Meta Marketing | ✅ Listo | Tabla `campanas` + `roas_por_campana` en `/api/kpis` y `codigo_campana`/`roas_campana` en CSV. |
+| 9 | **Conversión por versión A/B del recordatorio** | Sin registro | Gana la mejor versión | ✅ Listo | `conversion_ab` (`A`/`B`/`ganadora`) en `/api/kpis` y `version_recordatorio` en CSV. |
 
 ---
 

@@ -347,6 +347,23 @@
               </select>
             </div>
             <div>
+              <label for="sol-canal">Canal de origen *</label>
+              <select id="sol-canal">
+                <option value="web">Web</option>
+                <option value="whatsapp">WhatsApp</option>
+                <option value="instagram">Instagram</option>
+                <option value="telefono">Teléfono</option>
+                <option value="presencial">Presencial</option>
+              </select>
+            </div>
+            <div>
+              <label for="sol-campana">Código de campaña (opcional)</label>
+              <input id="sol-campana" maxlength="40" placeholder="Ej. WA-CMP01, IG-LANZ01" />
+            </div>
+          </div>
+
+          <div class="grid-2" style="margin-top: 0.85rem;">
+            <div>
               <label for="sol-ref">Referencia (opcional)</label>
               <input id="sol-ref" maxlength="40" placeholder="Ej. FR-101" />
             </div>
@@ -404,9 +421,16 @@
 
       <div id="staff-login-card" class="card">
         <h2>Ingreso Bandeja Staff</h2>
-        <form id="staff-login-form" class="grid-2" style="max-width: 520px; align-items: end;">
+        <form id="staff-login-form" class="grid-3" style="max-width: 680px; align-items: end;">
           <div>
-            <label for="staff-password">Contraseña de Staff</label>
+            <label for="staff-username">Usuario / Rol</label>
+            <select id="staff-username">
+              <option value="gerencia">gerencia (control total y precios)</option>
+              <option value="asesor">asesor (solicitudes y stock)</option>
+            </select>
+          </div>
+          <div>
+            <label for="staff-password">Contraseña</label>
             <input id="staff-password" type="password" required autocomplete="current-password" />
           </div>
           <div>
@@ -419,24 +443,25 @@
       <div id="staff-workspace" class="hidden">
         <div class="card">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
-            <h2 style="margin:0;">Bandeja de Solicitudes</h2>
-            <div style="display:flex; gap:0.5rem;">
+            <h2 style="margin:0;">Bandeja de Solicitudes <span id="staff-role-badge" class="badge badge-ok"></span></h2>
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+              <button type="button" id="btn-backup-db" class="btn btn-secondary btn-sm">Respaldar SQLite</button>
               <button type="button" id="btn-refresh-staff" class="btn btn-secondary btn-sm">Actualizar</button>
               <button type="button" id="btn-staff-logout" class="btn btn-secondary btn-sm">Cerrar sesión</button>
             </div>
           </div>
+          <div id="staff-backup-feedback" class="alert" role="status"></div>
           <div class="table-wrap" style="margin-top:0.85rem;">
             <table>
               <thead>
                 <tr>
                   <th>ID</th>
-                  <th>Cliente</th>
+                  <th>Cliente / Canal</th>
                   <th>Vehículo / Repuesto</th>
-                  <th>Cant.</th>
+                  <th>Urgencia / Auto</th>
                   <th>Ley 1581</th>
-                  <th>Make</th>
                   <th>Pre-cotización IA</th>
-                  <th>Estado</th>
+                  <th>Cierre, Motivo y A/B</th>
                 </tr>
               </thead>
               <tbody id="staff-solicitudes-tbody"></tbody>
@@ -475,6 +500,25 @@
                 </tr>
               </thead>
               <tbody id="staff-inv-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Auditoría de Cambios (Usuario y Hora)</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha / Hora (UTC)</th>
+                  <th>Usuario</th>
+                  <th>Rol</th>
+                  <th>Acción</th>
+                  <th>Entidad</th>
+                  <th>Detalle</th>
+                </tr>
+              </thead>
+              <tbody id="staff-audit-tbody"></tbody>
             </table>
           </div>
         </div>
@@ -600,6 +644,8 @@
           telefono: document.getElementById("sol-telefono").value,
           email: document.getElementById("sol-email").value,
           tipo_cliente: document.getElementById("sol-tipo").value,
+          canal: document.getElementById("sol-canal").value,
+          codigo_campana: document.getElementById("sol-campana").value || null,
           referencia_repuesto: document.getElementById("sol-ref").value || null,
           repuesto_solicitado: document.getElementById("sol-repuesto").value,
           marca_vehiculo: document.getElementById("sol-marca").value,
@@ -639,12 +685,25 @@
         const grid = document.getElementById("kpi-grid");
         grid.replaceChildren();
 
+        const segTaller = k.conversion_por_segmento && k.conversion_por_segmento.taller ? k.conversion_por_segmento.taller.tasa_pct : 0;
+        const segPart = k.conversion_por_segmento && k.conversion_por_segmento.particular ? k.conversion_por_segmento.particular.tasa_pct : 0;
+        const abA = k.conversion_ab && k.conversion_ab.A ? k.conversion_ab.A.tasa_pct : 0;
+        const abB = k.conversion_ab && k.conversion_ab.B ? k.conversion_ab.B.tasa_pct : 0;
+        const abWin = k.conversion_ab ? k.conversion_ab.ganadora : "empate";
+        const roasResumen = (k.roas_por_campana || [])
+          .map((c) => c.codigo + ": " + c.roas + "x")
+          .join(" · ");
+
         const cards = [
-          { label: "Total solicitudes", value: k.total_solicitudes, meta: "Pendientes: " + k.pendientes + " · Confirmadas: " + k.confirmadas },
-          { label: "Conversión (%)", value: k.tasa_conversion_pct + "%", meta: "Base: " + k.linea_base.tasa_conversion_pct + "% → Meta: " + k.metas.tasa_conversion_pct + "%" },
-          { label: "Cumplimiento Ley 1581", value: k.cumplimiento_ley_1581_pct + "%", meta: "Base: " + k.linea_base.cumplimiento_ley_1581_pct + "% → Meta: " + k.metas.cumplimiento_ley_1581_pct + "%" },
-          { label: "SKUs sin stock", value: k.skus_sin_stock, meta: "Stock bajo: " + k.skus_stock_bajo + " · Meta sin stock: " + k.metas.skus_sin_stock_max },
-          { label: "Valor inventario", value: formatCOP(k.valor_inventario_cop), meta: "Total SKUs: " + k.total_skus },
+          { label: "1. Mediana respuesta", value: k.mediana_tiempo_respuesta_seg + " s", meta: "Base: " + k.linea_base.tiempo_respuesta_min + " min (4 h) → Meta: segundos" },
+          { label: "2. Respuestas automáticas", value: k.respuestas_automaticas_pct + "%", meta: "Base: 0% → Meta: " + k.metas.respuestas_automaticas_pct + "%" },
+          { label: "3. Tasa de cierre", value: k.tasa_conversion_pct + "%", meta: "Base COT-01: " + k.linea_base.tasa_conversion_pct + "% → Meta: >= " + k.metas.tasa_conversion_pct + "%" },
+          { label: "4. Cotizaciones con canal", value: k.cotizaciones_con_canal_pct + "%", meta: "Total: " + k.total_solicitudes + " · Meta: 100%" },
+          { label: "5-6. Recuperadas / Cruzada", value: k.recuperadas_recordatorio + " / " + k.ventas_cruzadas, meta: "Seguimiento recordatorio y venta cruzada" },
+          { label: "7. Conversión segmento", value: "T: " + segTaller + "% · P: " + segPart + "%", meta: "Taller vs. Particular" },
+          { label: "8. ROAS por campaña", value: (k.roas_por_campana || []).length + " campañas", meta: roasResumen || "Sin datos aún" },
+          { label: "9. Recordatorio A/B", value: "Gana: " + abWin, meta: "A: " + abA + "% · B: " + abB + "%" },
+          { label: "Ley 1581 / Sin stock", value: k.cumplimiento_ley_1581_pct + "% · " + k.skus_sin_stock + " agot.", meta: "SKUs: " + k.total_skus + " · Inv: " + formatCOP(k.valor_inventario_cop) },
         ];
 
         cards.forEach((c) => {
@@ -671,7 +730,41 @@
           const data = await res.json();
           renderStaffSolicitudes(data.items || []);
           loadStaffInventory();
+          loadAuditLog();
+          const meRes = await fetch("/api/staff/me");
+          if (meRes.ok) {
+            const me = await meRes.json();
+            document.getElementById("staff-role-badge").textContent = me.username + " (" + me.rol + ")";
+            const bkBtn = document.getElementById("btn-backup-db");
+            bkBtn.classList.toggle("hidden", me.rol !== "gerencia");
+          }
         }
+      }
+
+      async function loadAuditLog() {
+        const res = await fetch("/api/staff/auditoria?limit=30");
+        if (!res.ok) return;
+        const data = await res.json();
+        const tbody = document.getElementById("staff-audit-tbody");
+        tbody.replaceChildren();
+        if (!data.items || data.items.length === 0) {
+          const tr = document.createElement("tr");
+          const td = el("td", "Sin eventos de auditoría aún.");
+          td.colSpan = 6;
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          return;
+        }
+        data.items.forEach((a) => {
+          const tr = document.createElement("tr");
+          tr.appendChild(el("td", a.created_at));
+          tr.appendChild(el("td", a.usuario));
+          tr.appendChild(el("td", a.rol));
+          tr.appendChild(el("td", a.accion));
+          tr.appendChild(el("td", a.entidad + " #" + a.entidad_id));
+          tr.appendChild(el("td", a.detalle));
+          tbody.appendChild(tr);
+        });
       }
 
       function renderStaffSolicitudes(items) {
@@ -681,7 +774,7 @@
         if (items.length === 0) {
           const tr = document.createElement("tr");
           const td = el("td", "Aún no hay solicitudes registradas.");
-          td.colSpan = 8;
+          td.colSpan = 7;
           tr.appendChild(td);
           tbody.appendChild(tr);
           return;
@@ -690,13 +783,25 @@
         items.forEach((s) => {
           const tr = document.createElement("tr");
           tr.appendChild(el("td", "#" + s.id));
-          tr.appendChild(el("td", s.nombre + " (" + s.tipo_cliente + ") · " + s.telefono));
+          tr.appendChild(
+            el(
+              "td",
+              s.nombre +
+                " (" +
+                s.tipo_cliente +
+                ") · Canal: " +
+                (s.canal || "web") +
+                (s.codigo_campana ? " · Camp: " + s.codigo_campana : "")
+            )
+          );
           tr.appendChild(
             el(
               "td",
               (s.referencia_repuesto ? "[" + s.referencia_repuesto + "] " : "") +
                 s.repuesto_solicitado +
-                " — " +
+                " (x" +
+                s.cantidad +
+                ") — " +
                 s.marca_vehiculo +
                 " " +
                 s.modelo_vehiculo +
@@ -704,12 +809,28 @@
                 s.anio_vehiculo
             )
           );
-          tr.appendChild(el("td", s.cantidad));
+
+          const urgTd = document.createElement("td");
+          const urgClass =
+            s.urgencia === "alta"
+              ? "badge badge-err"
+              : s.urgencia === "media"
+              ? "badge badge-warn"
+              : "badge badge-ok";
+          urgTd.appendChild(el("span", "Urg: " + (s.urgencia || "normal"), urgClass));
+          urgTd.appendChild(
+            el(
+              "div",
+              (s.es_automatica ? "Auto" : "Asesor") + " · " + (s.tiempo_respuesta_seg || 1) + "s",
+              "kpi-meta"
+            )
+          );
+          tr.appendChild(urgTd);
+
           tr.appendChild(el("td", s.ley_1581_fecha));
-          tr.appendChild(el("td", s.make_estado));
           tr.appendChild(el("td", s.respuesta_ia));
 
-          const estadoTd = document.createElement("td");
+          const ctrlTd = document.createElement("td");
           const select = document.createElement("select");
           ["pendiente", "contactado", "confirmada", "cancelada"].forEach((st) => {
             const opt = el("option", st);
@@ -717,16 +838,69 @@
             if (s.estado === st) opt.selected = true;
             select.appendChild(opt);
           });
-          select.addEventListener("change", async () => {
+
+          const motivoInput = document.createElement("input");
+          motivoInput.type = "text";
+          motivoInput.placeholder = "Motivo de cierre";
+          motivoInput.value = s.motivo_cierre || "";
+          motivoInput.style.marginTop = "0.3rem";
+
+          const abSelect = document.createElement("select");
+          abSelect.style.marginTop = "0.3rem";
+          [
+            { v: "ninguna", t: "Recordatorio: Ninguno" },
+            { v: "A", t: "Versión A" },
+            { v: "B", t: "Versión B" },
+          ].forEach((o) => {
+            const opt = el("option", o.t);
+            opt.value = o.v;
+            if ((s.version_recordatorio || "ninguna") === o.v) opt.selected = true;
+            abSelect.appendChild(opt);
+          });
+
+          const flagsRow = el("div", "", "kpi-meta");
+          flagsRow.style.marginTop = "0.3rem";
+          const recCb = document.createElement("input");
+          recCb.type = "checkbox";
+          recCb.style.width = "auto";
+          recCb.checked = Boolean(s.recuperada_recordatorio);
+          const recLbl = el("span", " Recup. ");
+          const vcCb = document.createElement("input");
+          vcCb.type = "checkbox";
+          vcCb.style.width = "auto";
+          vcCb.checked = Boolean(s.venta_cruzada);
+          const vcLbl = el("span", " V.Cruzada");
+          flagsRow.appendChild(recCb);
+          flagsRow.appendChild(recLbl);
+          flagsRow.appendChild(vcCb);
+          flagsRow.appendChild(vcLbl);
+
+          const saveBtn = el("button", "Guardar", "btn btn-sm");
+          saveBtn.type = "button";
+          saveBtn.style.marginTop = "0.35rem";
+          saveBtn.addEventListener("click", async () => {
             await fetch("/api/staff/solicitudes/" + s.id, {
               method: "PATCH",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ estado: select.value }),
+              body: JSON.stringify({
+                estado: select.value,
+                motivo_cierre: motivoInput.value,
+                version_recordatorio: abSelect.value,
+                recuperada_recordatorio: recCb.checked,
+                venta_cruzada: vcCb.checked,
+              }),
             });
             loadKpis();
+            loadStaffInventory();
+            loadCatalogo();
           });
-          estadoTd.appendChild(select);
-          tr.appendChild(estadoTd);
+
+          ctrlTd.appendChild(select);
+          ctrlTd.appendChild(motivoInput);
+          ctrlTd.appendChild(abSelect);
+          ctrlTd.appendChild(flagsRow);
+          ctrlTd.appendChild(saveBtn);
+          tr.appendChild(ctrlTd);
           tbody.appendChild(tr);
         });
       }
@@ -781,11 +955,12 @@
       document.getElementById("staff-login-form").addEventListener("submit", async (ev) => {
         ev.preventDefault();
         const fb = document.getElementById("staff-login-feedback");
+        const username = document.getElementById("staff-username").value;
         const password = document.getElementById("staff-password").value;
         const res = await fetch("/api/staff/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ password }),
+          body: JSON.stringify({ username, password }),
         });
         if (!res.ok) {
           const err = await res.json();
@@ -795,6 +970,18 @@
         fb.className = "alert";
         document.getElementById("staff-password").value = "";
         checkStaffSession();
+      });
+
+      document.getElementById("btn-backup-db").addEventListener("click", async () => {
+        const fb = document.getElementById("staff-backup-feedback");
+        const res = await fetch("/api/staff/backup", { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) {
+          showAlert(fb, data.detail || "No se pudo crear el respaldo.", true);
+          return;
+        }
+        showAlert(fb, "Respaldo SQLite creado: " + data.backup_file, false);
+        loadAuditLog();
       });
 
       document.getElementById("btn-staff-logout").addEventListener("click", async () => {
@@ -837,6 +1024,19 @@
         loadCatalogo();
         loadKpis();
       });
+
+      // Capturar codigo de campana desde la URL (?c=WA-CMP01)
+      const urlParams = new URLSearchParams(window.location.search);
+      const campParam = urlParams.get("c");
+      if (campParam) {
+        const cleanCamp = campParam.trim().toUpperCase();
+        document.getElementById("sol-campana").value = cleanCamp;
+        if (cleanCamp.startsWith("WA-")) {
+          document.getElementById("sol-canal").value = "whatsapp";
+        } else if (cleanCamp.startsWith("IG-")) {
+          document.getElementById("sol-canal").value = "instagram";
+        }
+      }
 
       loadCatalogo();
     })();

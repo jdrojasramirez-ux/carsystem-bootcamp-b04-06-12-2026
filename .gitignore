@@ -5,6 +5,7 @@
 __pycache__/
 *.db
 *.sqlite
+backups/
 *.MOV
 *.mp4
 .vscode/

@@ -28,9 +28,84 @@ load_dotenv()
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_DB_PATH = BASE_DIR / "carsystem.db"
 DEFAULT_CSV_PATH = BASE_DIR / "csv" / "inventario.csv"
+DEFAULT_BACKUP_DIR = BASE_DIR / "backups"
 STAFF_COOKIE_NAME = "carsystem_staff"
 STAFF_SESSION_TTL_SECONDS = 8 * 3600
 _EPHEMERAL_SESSION_SECRET = secrets.token_hex(32)
+PBKDF2_ITERATIONS = 120_000
+
+
+def hash_password(password: str, salt: str | None = None) -> str:
+    """Genera hash PBKDF2-HMAC-SHA256 con sal aleatoria (nunca guarda texto plano)."""
+    salt_hex = salt or secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        salt_hex.encode("utf-8"),
+        PBKDF2_ITERATIONS,
+    ).hex()
+    return f"pbkdf2_sha256${PBKDF2_ITERATIONS}${salt_hex}${dk}"
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    """Verifica una contrasena contra su hash PBKDF2 en tiempo constante."""
+    try:
+        algo, iter_str, salt_hex, expected_dk = stored_hash.split("$", 3)
+        if algo != "pbkdf2_sha256":
+            return False
+        dk = hashlib.pbkdf2_hmac(
+            "sha256",
+            password.encode("utf-8"),
+            salt_hex.encode("utf-8"),
+            int(iter_str),
+        ).hex()
+        return hmac.compare_digest(dk, expected_dk)
+    except Exception:
+        return False
+
+
+def get_backup_dir() -> Path:
+    env_dir = os.getenv("CARSYSTEM_BACKUP_DIR")
+    return Path(env_dir) if env_dir else DEFAULT_BACKUP_DIR
+
+
+def create_sqlite_backup(
+    db_path: str | Path | None = None,
+    backup_dir: str | Path | None = None,
+) -> Path:
+    """Crea un respaldo consistente en caliente usando sqlite3.Connection.backup()."""
+    source_path = Path(db_path) if db_path is not None else get_db_path()
+    target_dir = Path(backup_dir) if backup_dir is not None else get_backup_dir()
+    target_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    dest_path = target_dir / f"carsystem_backup_{stamp}.db"
+    src_conn = sqlite3.connect(str(source_path))
+    dst_conn = sqlite3.connect(str(dest_path))
+    try:
+        src_conn.backup(dst_conn)
+    finally:
+        dst_conn.close()
+        src_conn.close()
+    return dest_path
+
+
+def restore_sqlite_backup(
+    backup_path: str | Path,
+    db_path: str | Path | None = None,
+) -> None:
+    """Restaura un respaldo SQLite hacia la base de datos activa."""
+    source = Path(backup_path)
+    if not source.exists():
+        raise FileNotFoundError(f"Respaldo no encontrado: {source}")
+    target = Path(db_path) if db_path is not None else get_db_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    src_conn = sqlite3.connect(str(source))
+    dst_conn = sqlite3.connect(str(target))
+    try:
+        src_conn.backup(dst_conn)
+    finally:
+        dst_conn.close()
+        src_conn.close()
 
 
 def _utc_now_iso() -> str:
@@ -165,6 +240,53 @@ def init_db(db_path: str | Path | None = None) -> None:
                 """,
                 camp,
             )
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS usuarios (
+                username TEXT PRIMARY KEY,
+                rol TEXT NOT NULL CHECK (rol IN ('asesor', 'gerencia')),
+                password_hash TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        now = _utc_now_iso()
+        default_users = [
+            ("gerencia", "gerencia", _get_staff_password()),
+            ("asesor", "asesor", _get_asesor_password()),
+        ]
+        for uname, role, raw_pwd in default_users:
+            existing_user = conn.execute(
+                "SELECT password_hash FROM usuarios WHERE username = ?", (uname,)
+            ).fetchone()
+            if existing_user is None or not verify_password(raw_pwd, existing_user["password_hash"]):
+                conn.execute(
+                    """
+                    INSERT INTO usuarios (username, rol, password_hash, updated_at)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(username) DO UPDATE SET
+                        rol = excluded.rol,
+                        password_hash = excluded.password_hash,
+                        updated_at = excluded.updated_at
+                    """,
+                    (uname, role, hash_password(raw_pwd), now),
+                )
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS auditoria (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                usuario TEXT NOT NULL,
+                rol TEXT NOT NULL,
+                accion TEXT NOT NULL,
+                entidad TEXT NOT NULL,
+                entidad_id TEXT NOT NULL,
+                detalle TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            )
+            """
+        )
 
 
 def seed_inventory_from_csv(
@@ -393,7 +515,13 @@ def _client_ip(request: Request) -> str:
 
 
 class StaffLogin(BaseModel):
+    username: str = Field(default="gerencia", min_length=2, max_length=60)
     password: str = Field(..., min_length=1, max_length=128)
+
+    @field_validator("username")
+    @classmethod
+    def _clean_username(cls, value: str) -> str:
+        return value.strip().lower()
 
 
 class SolicitudEstadoUpdate(BaseModel):
@@ -447,39 +575,87 @@ def _get_staff_password() -> str:
     return os.getenv("STAFF_PASSWORD", "").strip() or "carsystem2026"
 
 
+def _get_asesor_password() -> str:
+    return os.getenv("ASESOR_PASSWORD", "").strip() or "asesor2026"
+
+
 def _get_session_secret() -> bytes:
     configured = os.getenv("STAFF_SESSION_SECRET", "").strip()
     secret = configured if configured and not _is_placeholder_secret(configured) else _EPHEMERAL_SESSION_SECRET
     return secret.encode("utf-8")
 
 
-def _sign_staff_token(exp_ts: int) -> str:
-    payload = str(exp_ts).encode("utf-8")
-    sig = hmac.new(_get_session_secret(), payload, hashlib.sha256).hexdigest()
-    return f"{exp_ts}|{sig}"
+def _sign_staff_token(username: str, rol: str, exp_ts: int) -> str:
+    payload = f"{username}|{rol}|{exp_ts}"
+    sig = hmac.new(_get_session_secret(), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{payload}|{sig}"
 
 
-def _verify_staff_token(token: str | None) -> bool:
-    if not token or "|" not in token:
-        return False
-    parts = token.split("|", 1)
+def _verify_staff_token(token: str | None) -> dict[str, str] | None:
+    if not token:
+        return None
+    parts = token.split("|")
+    if len(parts) != 4:
+        return None
+    username, rol, exp_str, _sig = parts
+    if rol not in ("asesor", "gerencia"):
+        return None
     try:
-        exp_ts = int(parts[0])
+        exp_ts = int(exp_str)
     except ValueError:
-        return False
+        return None
     if exp_ts < int(time.time()):
-        return False
-    expected = _sign_staff_token(exp_ts)
-    return hmac.compare_digest(token, expected)
+        return None
+    expected = _sign_staff_token(username, rol, exp_ts)
+    if not hmac.compare_digest(token, expected):
+        return None
+    return {"username": username, "rol": rol}
 
 
-def require_staff(request: Request) -> None:
+def require_staff(request: Request) -> dict[str, str]:
     token = request.cookies.get(STAFF_COOKIE_NAME)
-    if not _verify_staff_token(token):
+    user = _verify_staff_token(token)
+    if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="No autorizado. Inicia sesion como Staff.",
         )
+    return user
+
+
+def require_gerencia(user: dict[str, str] = Depends(require_staff)) -> dict[str, str]:
+    if user["rol"] != "gerencia":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Accion restringida: solo gerencia puede ejecutar esta operacion.",
+        )
+    return user
+
+
+def log_audit(
+    conn: sqlite3.Connection,
+    user: dict[str, str],
+    accion: str,
+    entidad: str,
+    entidad_id: str | int,
+    detalle: str = "",
+) -> None:
+    """Registra usuario, rol, accion y fecha/hora UTC de cada cambio."""
+    conn.execute(
+        """
+        INSERT INTO auditoria (usuario, rol, accion, entidad, entidad_id, detalle, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            user["username"],
+            user["rol"],
+            accion,
+            entidad,
+            str(entidad_id),
+            detalle,
+            _utc_now_iso(),
+        ),
+    )
 
 
 def _classify_urgency(es_automatica: int, tipo_cliente: str, notas: str) -> str:
@@ -854,14 +1030,18 @@ def create_app() -> FastAPI:
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail="Demasiados intentos de ingreso. Espera un minuto.",
             )
-        expected = _get_staff_password()
-        if not hmac.compare_digest(payload.password.encode("utf-8"), expected.encode("utf-8")):
+        with get_connection() as conn:
+            user_row = conn.execute(
+                "SELECT username, rol, password_hash FROM usuarios WHERE username = ?",
+                (payload.username,),
+            ).fetchone()
+        if user_row is None or not verify_password(payload.password, user_row["password_hash"]):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Credenciales invalidas.",
             )
         exp_ts = int(time.time()) + STAFF_SESSION_TTL_SECONDS
-        token = _sign_staff_token(exp_ts)
+        token = _sign_staff_token(user_row["username"], user_row["rol"], exp_ts)
         response.set_cookie(
             key=STAFF_COOKIE_NAME,
             value=token,
@@ -870,7 +1050,15 @@ def create_app() -> FastAPI:
             max_age=STAFF_SESSION_TTL_SECONDS,
             path="/",
         )
-        return {"authenticated": True}
+        return {
+            "authenticated": True,
+            "username": user_row["username"],
+            "rol": user_row["rol"],
+        }
+
+    @application.get("/api/staff/me")
+    def staff_me(user: dict[str, str] = Depends(require_staff)) -> dict[str, str]:
+        return user
 
     @application.post("/api/staff/logout")
     def staff_logout(response: Response) -> dict[str, Any]:
@@ -894,12 +1082,11 @@ def create_app() -> FastAPI:
         items = [dict(row) for row in rows]
         return {"items": items, "total": len(items)}
 
-    @application.patch(
-        "/api/staff/solicitudes/{solicitud_id}",
-        dependencies=[Depends(require_staff)],
-    )
+    @application.patch("/api/staff/solicitudes/{solicitud_id}")
     def staff_update_solicitud(
-        solicitud_id: int, payload: SolicitudEstadoUpdate
+        solicitud_id: int,
+        payload: SolicitudEstadoUpdate,
+        user: dict[str, str] = Depends(require_staff),
     ) -> dict[str, Any]:
         with get_connection() as conn:
             existing = conn.execute(
@@ -952,6 +1139,14 @@ def create_app() -> FastAPI:
                 f"UPDATE solicitudes SET {', '.join(set_clauses)} WHERE id = ?",
                 params,
             )
+            log_audit(
+                conn,
+                user,
+                "actualizar_solicitud",
+                "solicitudes",
+                solicitud_id,
+                f"estado={payload.estado}; motivo={payload.motivo_cierre or ''}",
+            )
             row = conn.execute(
                 "SELECT * FROM solicitudes WHERE id = ?", (solicitud_id,)
             ).fetchone()
@@ -960,9 +1155,11 @@ def create_app() -> FastAPI:
     @application.post(
         "/api/staff/inventario",
         status_code=status.HTTP_201_CREATED,
-        dependencies=[Depends(require_staff)],
     )
-    def staff_create_repuesto(payload: RepuestoCreate) -> dict[str, Any]:
+    def staff_create_repuesto(
+        payload: RepuestoCreate,
+        user: dict[str, str] = Depends(require_gerencia),
+    ) -> dict[str, Any]:
         now = _utc_now_iso()
         try:
             with get_connection() as conn:
@@ -988,6 +1185,14 @@ def create_app() -> FastAPI:
                     ),
                 )
                 repuesto_id = int(cur.lastrowid)
+                log_audit(
+                    conn,
+                    user,
+                    "crear_repuesto",
+                    "repuestos",
+                    repuesto_id,
+                    f"referencia={payload.referencia}; stock={payload.stock}",
+                )
                 row = conn.execute(
                     "SELECT * FROM repuestos WHERE id = ?", (repuesto_id,)
                 ).fetchone()
@@ -998,18 +1203,25 @@ def create_app() -> FastAPI:
             )
         return dict(row)
 
-    @application.patch(
-        "/api/staff/inventario/{repuesto_id}",
-        dependencies=[Depends(require_staff)],
-    )
+    @application.patch("/api/staff/inventario/{repuesto_id}")
     def staff_update_repuesto(
-        repuesto_id: int, payload: RepuestoUpdate
+        repuesto_id: int,
+        payload: RepuestoUpdate,
+        user: dict[str, str] = Depends(require_staff),
     ) -> dict[str, Any]:
         updates = payload.model_dump(exclude_none=True)
         if not updates:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="No se enviaron campos para actualizar.",
+            )
+        # Regla de seguridad (guia-avanzado): solo gerencia puede cambiar precios
+        if user["rol"] != "gerencia" and (
+            "precio_particular" in updates or "precio_taller" in updates
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Solo gerencia puede modificar precios del inventario.",
             )
         allowed_cols = {
             "nombre",
@@ -1041,10 +1253,52 @@ def create_app() -> FastAPI:
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="Repuesto no encontrado.",
                 )
+            log_audit(
+                conn,
+                user,
+                "actualizar_repuesto",
+                "repuestos",
+                repuesto_id,
+                ", ".join(f"{k}={v}" for k, v in updates.items()),
+            )
             row = conn.execute(
                 "SELECT * FROM repuestos WHERE id = ?", (repuesto_id,)
             ).fetchone()
         return dict(row)
+
+    @application.get("/api/staff/auditoria")
+    def staff_list_auditoria(
+        limit: int = Query(default=50, ge=1, le=200),
+        _user: dict[str, str] = Depends(require_staff),
+    ) -> dict[str, Any]:
+        with get_connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM auditoria ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        items = [dict(r) for r in rows]
+        return {"items": items, "total": len(items)}
+
+    @application.post("/api/staff/backup", status_code=status.HTTP_201_CREATED)
+    def staff_create_backup(
+        user: dict[str, str] = Depends(require_gerencia),
+    ) -> dict[str, Any]:
+        backup_path = create_sqlite_backup()
+        with get_connection() as conn:
+            log_audit(
+                conn,
+                user,
+                "respaldo_sqlite",
+                "sistema",
+                backup_path.name,
+                f"Respaldo generado en {backup_path.name}",
+            )
+        return {
+            "status": "ok",
+            "backup_file": backup_path.name,
+            "backup_path": str(backup_path),
+            "created_at": _utc_now_iso(),
+        }
 
     @application.get("/api/kpis")
     def get_kpis() -> dict[str, Any]:
